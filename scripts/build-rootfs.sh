@@ -23,10 +23,10 @@ STAGING="$(mktemp -d)"
 CHROOT="$STAGING/rootfs"
 
 HOST_NAME="${HOST_NAME:-uz801a}"
-RELEASE="${RELEASE:-v3.21}"
-PMOS_RELEASE="${PMOS_RELEASE:-v25.06}"
-MIRROR="${MIRROR:-http://dl-cdn.alpinelinux.org/alpine}"
-PMOS_MIRROR="${PMOS_MIRROR:-http://mirror.postmarketos.org/postmarketos}"
+RELEASE="${RELEASE:-v3.24}"
+PMOS_RELEASE="${PMOS_RELEASE:-v26.06}"
+MIRROR="${MIRROR:-https://dl-cdn.alpinelinux.org/alpine}"
+PMOS_MIRROR="${PMOS_MIRROR:-https://mirror.nura.eco/postmarketos}"
 
 USERNAME="${USERNAME:-user}"
 DTB_FILE="${DTB_FILE:-msm8916-yiming-uz801v3.dtb}"
@@ -100,7 +100,7 @@ echo "[*] Bootstrapping Alpine Linux..."
 "$STAGING/apk.static" add -p "$CHROOT" --initdb -U --arch aarch64 --allow-untrusted alpine-base
 
 echo "[*] Installing packages..."
-chroot "$CHROOT" ash -l -c "
+chroot "$CHROOT" /bin/ash -l -c "
 apk add --no-cache --no-interactive --allow-untrusted postmarketos-keys
 apk add --no-cache --no-interactive \
     openrc \
@@ -125,19 +125,19 @@ apk add --no-cache --no-interactive \
 if [ -n "${PROFILE_PACKAGES:-}" ]; then
     _PPKG_LIST="$(echo "$PROFILE_PACKAGES" | tr '\n' ' ' | tr -s ' ')"
     echo "[*] Installing profile packages (${PROFILE:-default}): ${_PPKG_LIST}"
-    chroot "$CHROOT" ash -l -c "apk add --no-cache --no-interactive ${_PPKG_LIST}"
+    chroot "$CHROOT" /bin/ash -l -c "apk add --no-cache --no-interactive ${_PPKG_LIST}"
 fi
 
 # Install extra packages from variables.env (user/local overrides)
 if [ -n "${PACKAGES:-}" ]; then
     _PKG_LIST="$(echo "$PACKAGES" | tr '\n' ' ' | tr -s ' ')"
     echo "[*] Installing user packages..."
-    chroot "$CHROOT" ash -l -c "apk add --no-cache --no-interactive ${_PKG_LIST}"
+    chroot "$CHROOT" /bin/ash -l -c "apk add --no-cache --no-interactive ${_PKG_LIST}"
 fi
 
 # Setup Alpine
 echo "[*] Setting up Alpine..."
-chroot "$CHROOT" ash -l -c "
+chroot "$CHROOT" /bin/ash -l -c "
 # Create user
 echo ${USERNAME}:${PASSWORD}::::/home/${USERNAME}:/bin/bash | newusers
 
@@ -183,8 +183,8 @@ chmod 0440 "$CHROOT/etc/sudoers.d/${USERNAME}"
 # Docker install + configuration (profile-driven)
 if [ "$DOCKER_ENABLE" = "yes" ]; then
     echo "[*] Installing Docker..."
-    chroot "$CHROOT" ash -l -c "apk add --no-cache --no-interactive docker"
-    chroot "$CHROOT" ash -l -c "addgroup ${USERNAME} docker; rc-update add docker default"
+    chroot "$CHROOT" /bin/ash -l -c "apk add --no-cache --no-interactive docker"
+    chroot "$CHROOT" /bin/ash -l -c "addgroup ${USERNAME} docker; rc-update add docker default"
     echo "[*] Configuring Docker..."
     mkdir -p "$CHROOT/etc/docker"
     cat > "$CHROOT/etc/docker/daemon.json" <<'DOCKEREOF'
@@ -202,7 +202,8 @@ fi
 
 # Chrony configuration
 echo "[*] Configuring Chrony..."
-cat > "$CHROOT/etc/chrony/chrony.conf" <<'CHRONYEOF'
+mkdir -p "$CHROOT/etc/chrony"
+cat > "$CHROOT/etc/chrony/chrony.conf" << CHRONYEOF
 # NTP servers
 server 0.pool.ntp.org iburst
 server 1.pool.ntp.org iburst
@@ -325,14 +326,14 @@ EOF
 
     # Enable USB gadget service (controlled by USB_GADGET_ENABLED profile setting)
     if [ "$USB_GADGET_ENABLED" = "yes" ]; then
-        chroot "$CHROOT" ash -l -c "rc-update add usb-gadget default" || true
+        chroot "$CHROOT" /bin/ash -l -c "rc-update add usb-gadget default" || true
     fi
 fi
 
 # Expand rootfs on first boot
 install -Dm0755 configs/expand-rootfs/expand-rootfs.sh "$CHROOT/usr/sbin/expand-rootfs.sh"
 install -Dm0755 configs/expand-rootfs/expand-rootfs.init "$CHROOT/etc/init.d/expand-rootfs"
-chroot "$CHROOT" ash -l -c "rc-update add expand-rootfs boot" || true
+chroot "$CHROOT" /bin/ash -l -c "rc-update add expand-rootfs boot" || true
 
 # zram swap (compressed in-RAM swap, ~256MB effective headroom)
 echo "[*] Configuring zram swap..."
